@@ -22,25 +22,10 @@ namespace BottlePath.Data
         [SerializeField] private float moveSpeed = 6f;
         [SerializeField] private AnimationCurve moveCurve = AnimationCurve.EaseInOut(0f, 0f, 1f, 1f);
 
-        [Header("Visual Feedback")]
-        [SerializeField] private ParticleSystem trailParticlesPrefab;
-        [SerializeField] private ParticleSystem arrivalParticlesPrefab;
-        [SerializeField] private float squashAmount = 0.12f;
-        [SerializeField] private float wobbleAmount = 8f;
-
-        [Header("Audio")]
-        [SerializeField] private AudioClip moveStartClip;
-        [SerializeField] private AudioClip stepClip;
-        [SerializeField] private AudioClip arrivalClip;
+       
 
         public float MoveSpeed => moveSpeed;
         public AnimationCurve MoveCurve => moveCurve;
-        public ParticleSystem TrailParticlesPrefab => trailParticlesPrefab;
-        public ParticleSystem ArrivalParticlesPrefab => arrivalParticlesPrefab;
-        public float SquashAmount => squashAmount;
-        public float WobbleAmount => wobbleAmount;
-        public AudioClip MoveStartClip => moveStartClip;
-        public AudioClip StepClip => stepClip;
-        public AudioClip ArrivalClip => arrivalClip;
+       
     }
 }

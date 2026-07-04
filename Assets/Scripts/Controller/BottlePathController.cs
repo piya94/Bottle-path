@@ -148,7 +148,7 @@ Debug.Log("Unblocked IDs: " + unblockedIds.Count);
 
                 // Sample real prefab hole positions so validation matches manual / 2-cell layouts.
                 gridController.RefreshHoleGeometry();
-PublishUnblockedHoles();
+                PublishUnblockedHoles();
                 var entry = gridController.LevelData.BottleEntry;
                 var route = PathValidator.FindRoute(gridController.Level, entry, bottle.BottleTypeId);
 
@@ -195,6 +195,7 @@ PublishUnblockedHoles();
                 {
                     //jump to the target slot
                     yield return JumpTo(view, waypoints[i - 1], waypoints[i], 10);
+                    
                 }else
                 {
                     yield return MoveTo(view, waypoints[i - 1], waypoints[i], moveSpeed);
@@ -214,6 +215,9 @@ PublishUnblockedHoles();
 
             bottle.MarkCollected(route.TargetCell);
             gridController.TryAttachBottleToSlot(view, route.TargetSlotId);
+
+            Vector3 targetLocalScale = view.transform.localScale;
+            TriggerLandingJuiceLocal(view, targetLocalScale);
 
             PublishUnblockedHoles();//update the unblocked holes
             EventBus.Publish(new BottleHolderSlotsChangedEvent(gridController.Level.BottleHolderSlots));
@@ -309,7 +313,8 @@ PublishUnblockedHoles();
             {
                 elapsed += Time.deltaTime;
                 var t = Mathf.Clamp01(elapsed / duration);
-                view.SetWorldPosition(Vector3.Lerp(from, to, t));
+                float easedT = t * (2f - t);
+                view.SetWorldPosition(Vector3.Lerp(from, to, easedT));
                 yield return null;
             }
 
@@ -331,8 +336,8 @@ PublishUnblockedHoles();
             {
                 elapsed += Time.deltaTime;
                 var t = Mathf.Clamp01(elapsed / duration);
-                Vector3 currentPos=Vector3.Lerp(from, to, t);
-               // float heightOffset = Mathf.Sin(t * Mathf.PI) * jumpHeight;
+                float horizontalT = t * (2f - t); // Ease-Out Quad
+                Vector3 currentPos=Vector3.Lerp(from, to, horizontalT);
                 float heightOffset = view.Data.MoveCurve.Evaluate(t) * jumpHeight;
                 currentPos.y += heightOffset;
                 view.SetWorldPosition(currentPos);
@@ -341,5 +346,39 @@ PublishUnblockedHoles();
 
             view.SetWorldPosition(to);
         }
+        private void TriggerLandingJuiceLocal(BottleView view, Vector3 defaultLocalScale)
+        {
+            // Kill any active scale tweens on this object to prevent compounding bugs
+            view.transform.DOKill(true);
+
+            // Calculate relative local squash & stretch steps based on its true target local scale
+            Vector3 squashScale = new Vector3(defaultLocalScale.x * 1.25f, defaultLocalScale.y * 0.7f, defaultLocalScale.z * 1.25f);
+            Vector3 stretchScale = new Vector3(defaultLocalScale.x * 0.9f, defaultLocalScale.y * 1.15f, defaultLocalScale.z * 0.9f);
+
+            // Force snap to base local scale to clear any previous inherited distortion
+            view.transform.localScale = defaultLocalScale;
+
+            // Use DOTween.To to explicitly animate localScale safely, or use DOScale with local settings
+            view.transform.DOScale(squashScale, 0.1f)
+                .SetEase(Ease.OutQuad)
+                .OnComplete(() =>
+                {
+                    view.transform.DOScale(stretchScale, 0.12f)
+                        .SetEase(Ease.InOutQuad)
+                        .OnComplete(() =>
+                        {
+                            // Perfectly settles back to the clean local scale
+                            view.transform.DOScale(defaultLocalScale, 0.15f).SetEase(Ease.OutElastic);
+                        });
+                });
+
+            // Subtle Micro Camera Shake for weight
+            if (Camera.main != null)
+            {
+                Camera.main.transform.DOComplete();
+                Camera.main.transform.DOShakePosition(0.12f, 0.05f, 25, 90f, false, true);
+            }
+        }
     }
+    
 }

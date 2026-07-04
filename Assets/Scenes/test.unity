@@ -789,7 +789,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   winPanelGroup: {fileID: 350473247}
   popupRect: {fileID: 1887819210}
-  levelClearText: {fileID: 1292281774}
+  levelClearText: {fileID: 1249457046}
   nextLevelButton: {fileID: 1969202200}
   confettiFx: {fileID: 2011981474}
   textPopDuration: 0.4
@@ -1002,7 +1002,7 @@ GameObject:
   - component: {fileID: 791420237}
   - component: {fileID: 791420236}
   m_Layer: 5
-  m_Name: LevelCompleteImg
+  m_Name: FailImg
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1664,8 +1664,8 @@ Camera:
   m_GameObject: {fileID: 1356399857}
   m_Enabled: 1
   serializedVersion: 2
-  m_ClearFlags: 1
-  m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.60784316, g: 0.5647059, b: 0.38039216, a: 0}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0
@@ -2016,7 +2016,7 @@ Light:
   m_Enabled: 1
   serializedVersion: 11
   m_Type: 1
-  m_Color: {r: 1, g: 0.95686275, b: 0.8392157, a: 1}
+  m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_Intensity: 1
   m_Range: 10
   m_SpotAngle: 30

@@ -22,11 +22,11 @@ namespace BottlePath.View
         [SerializeField] private float elementDelay = 0.2f;
 
         private Vector3 originalTextScale;
-        
+        private Vector2 originalTextAnchoredPosition;
         private void Awake()
         {
             originalTextScale = levelClearText.localScale;
-            
+            originalTextAnchoredPosition = levelClearText.anchoredPosition;
             // Keep UI completely hidden at startup
             winPanelGroup.alpha = 0f;
             winPanelGroup.gameObject.SetActive(false);
@@ -45,9 +45,12 @@ namespace BottlePath.View
         }
         public void PlayWinSequence(float delay = 0.5f)
         {
+            popupRect.localScale = Vector3.zero;
+            levelClearText.localScale = Vector3.zero;
+            levelClearText.anchoredPosition = originalTextAnchoredPosition;
         // 1. Activate the canvas layer
         winPanelGroup.gameObject.SetActive(true);
-        popupRect.localScale = Vector3.zero;
+        
         // 2. Kill any active tweens on these elements to prevent glitch overlaps
         winPanelGroup.DOKill();
         levelClearText.DOKill();
@@ -57,30 +60,22 @@ namespace BottlePath.View
 
         winSequence.AppendInterval(delay);
         // PHASE 1: Fade in the background blur/dim overlay smoothly
-        winSequence.Append(winPanelGroup.DOFade(1f, 0.25f));
+        winSequence.Append(winPanelGroup.DOFade(1f, 0.2f));
 
         // PHASE 2: Explosive pop for the "LEVEL CLEAR" banner (Matches hyper-casual visual style)
         // We overshoot the scale multiplier slightly (e.g. 1.2x) using Ease.OutBack to make it "punch"
         Vector3 overshootScale = originalTextScale * 1.25f;
         winSequence.AppendInterval(elementDelay);
         winSequence.Append(popupRect.DOScale(1f, 0.25f).SetEase(Ease.OutBack));
-        winSequence.AppendInterval(0.26f);
-        winSequence.Append(levelClearText.DOScale(overshootScale, textPopDuration * 0.7f).SetEase(Ease.OutQuad));
-        winSequence.Append(levelClearText.DOScale(originalTextScale, textPopDuration * 0.3f).SetEase(Ease.InQuad));
-
+        //winSequence.AppendInterval(0.26f);
+       // winSequence.Append(levelClearText.DOScale(overshootScale, textPopDuration * 0.7f).SetEase(Ease.OutQuad));
+        winSequence.Join(levelClearText.DOScale(originalTextScale, textPopDuration).SetEase(Ease.OutBounce).SetDelay(0.1f));
 
         // PHASE 3: Drop/Pop the Next Level action button shortly after the text impact
         winSequence.AppendInterval(0.1f);
         winSequence.Append(nextLevelButton.transform.DOScale(Vector3.one, 0.3f).SetEase(Ease.OutBack));
 
-        // PHASE 4: Idle Juice Loop (Continuous floating animation while waiting for player click)
-        winSequence.OnComplete(() =>
-        {
-            // Makes the banner gently bob up and down forever
-            levelClearText.DOAnchorPosY(levelClearText.anchoredPosition.y + 15f, 1.2f)
-                .SetEase(Ease.InOutSine)
-                .SetLoops(-1, LoopType.Yoyo);
-        });
+       
     }
 
     

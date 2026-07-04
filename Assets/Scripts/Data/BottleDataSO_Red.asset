@@ -16,7 +16,7 @@ MonoBehaviour:
   displayName: Green
   color: {r: 0.2, g: 0.85, b: 0.25, a: 1}
   prefab: {fileID: 7082079255762454490, guid: 09da47450f628784886e3eb0a8696de3, type: 3}
-  moveSpeed: 24
+  moveSpeed: 30
   moveCurve:
     serializedVersion: 2
     m_Curve:
@@ -41,10 +41,3 @@ MonoBehaviour:
     m_PreInfinity: 2
     m_PostInfinity: 2
     m_RotationOrder: 4
-  trailParticlesPrefab: {fileID: 0}
-  arrivalParticlesPrefab: {fileID: 0}
-  squashAmount: 0.12
-  wobbleAmount: 8
-  moveStartClip: {fileID: 0}
-  stepClip: {fileID: 0}
-  arrivalClip: {fileID: 0}
