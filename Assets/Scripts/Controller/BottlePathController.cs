@@ -1,0 +1,345 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using BottlePath.Events;
+using BottlePath.Model;
+using BottlePath.View;
+using DG.Tweening;
+using UnityEngine;
+
+namespace BottlePath.Controller
+{
+    /// <summary>
+    /// Rolls bottles one at a time from the entry point along a clear path into the
+    /// nearest empty, color-matched hole. A bottle that arrives stays in its hole and
+    /// the next bottle targets another hole. When no clear path exists the queue waits
+    /// until the player moves a holder piece to open a route.
+    /// </summary>
+    [DefaultExecutionOrder(200)]
+    public sealed class BottlePathController : MonoBehaviour
+    {
+        [SerializeField] private GridController gridController;
+        [Tooltip("Extra height added on top of the grid piece surface height while a bottle rolls/rests.")]
+        [SerializeField] private float heightOffset = 0f;
+        [SerializeField] private float moveDelay = 0.25f;
+        [SerializeField] private float delayBetweenBottles = 0.4f;
+
+        private readonly Dictionary<int, BottleView> _bottleViews = new Dictionary<int, BottleView>();
+        private Coroutine _moveRoutine;
+
+        private float TravelHeight =>
+            (gridController != null ? gridController.PieceSurfaceHeight : 0.5f) + heightOffset;
+
+
+        public bool IsAnyBottleMoving => _moveRoutine != null;
+
+        private void Awake()
+        {
+            if (gridController == null)
+                gridController = FindFirstObjectByType<GridController>();
+        }
+
+        private void OnEnable()
+        {
+            EventBus.Subscribe<LevelLoadedEvent>(OnLevelLoaded);
+            EventBus.Subscribe<PiecePlacedEvent>(OnPiecePlaced);
+            EventBus.Subscribe<LevelStartEvent>(OnLevelStart);
+            EventBus.Subscribe<LevelFailedEvent>(OnLevelFailed);
+        }
+
+       
+
+
+        private void OnDisable()
+        {
+            EventBus.Unsubscribe<LevelLoadedEvent>(OnLevelLoaded);
+            EventBus.Unsubscribe<PiecePlacedEvent>(OnPiecePlaced);
+            EventBus.Unsubscribe<LevelStartEvent>(OnLevelStart);
+            EventBus.Unsubscribe<LevelFailedEvent>(OnLevelFailed);
+        }
+
+        private void OnLevelLoaded(LevelLoadedEvent evt)
+        {
+            CacheBottleViews();
+            RepositionQueue();
+            //TryMoveBottles();
+        }
+        private void OnLevelStart(LevelStartEvent evt)
+        {
+            PublishUnblockedHoles();
+            TryMoveBottles();
+        }
+        private void StopAllBottleMovement()
+        {
+            if (_moveRoutine != null)
+            {
+                StopCoroutine(_moveRoutine);
+            }
+            _moveRoutine = null;
+            StopAllCoroutines();
+        }
+        private void OnLevelFailed(LevelFailedEvent evt)
+        {
+            // Halt all movement logic immediately!
+            StopAllBottleMovement();
+        }
+        private void OnPiecePlaced(PiecePlacedEvent evt)
+        {            
+            
+            // A holder moved: a previously blocked path may now be open.
+           TryMoveBottles();
+           
+        }
+        private void PublishUnblockedHoles()
+        {
+            if (gridController?.Level == null || gridController.LevelData == null)
+                return;
+
+            // Call the color-agnostic route calculator we designed in the previous step[cite: 4]
+            var clearRoutes = PathValidator.FindAllClearRoutes(gridController.Level, gridController.LevelData.BottleEntry);
+            
+            List<int> unblockedIds = new List<int>();
+            foreach (var route in clearRoutes)
+            {
+                unblockedIds.Add(route.TargetSlotId);
+            }
+Debug.Log("Unblocked IDs: " + unblockedIds.Count);
+            // Broadcast the calculated list to the rendering layer safely
+            EventBus.Publish(new UnblockedHolesChangedEvent(unblockedIds));
+        }
+        private void CacheBottleViews()
+        {
+            _bottleViews.Clear();
+
+            var views = FindObjectsByType<BottleView>(FindObjectsSortMode.None);
+            for (var i = 0; i < views.Length; i++)
+            {
+                var view = views[i];
+                if (view.Model == null)
+                    continue;
+
+                _bottleViews[view.Model.Id] = view;
+            }
+        }
+
+        private void TryMoveBottles()
+        {
+            if (gridController?.Level == null || gridController.LevelData == null)
+                return;
+
+            if (!gridController.LevelData.HasBottleEntry)
+                return;
+
+            if (_moveRoutine != null)
+                return;
+
+            _moveRoutine = StartCoroutine(ProcessBottleQueue());
+        }
+
+        private IEnumerator ProcessBottleQueue()
+        {
+            yield return new WaitForSeconds(moveDelay);
+
+            while (true)
+            {
+                var bottle = GetNextActiveBottle();
+                if (bottle == null)
+                    break;
+
+                // Sample real prefab hole positions so validation matches manual / 2-cell layouts.
+                gridController.RefreshHoleGeometry();
+PublishUnblockedHoles();
+                var entry = gridController.LevelData.BottleEntry;
+                var route = PathValidator.FindRoute(gridController.Level, entry, bottle.BottleTypeId);
+
+                EventBus.Publish(new PathValidationChangedEvent(
+                    new PathValidationResult(route.IsValid, route.Path)));
+
+                // Front bottle is blocked; the whole queue waits for the player.
+                if (!route.IsValid)
+                    break;
+
+                yield return MoveBottleAlongRoute(bottle, route);
+                RepositionQueue();
+                yield return new WaitForSeconds(delayBetweenBottles);
+            }
+
+            _moveRoutine = null;
+        }
+
+        private IEnumerator MoveBottleAlongRoute(BottleModel bottle, BottleRoute route)
+        {
+            if (!TryGetView(bottle, out var view))
+                yield break;
+
+            bottle.MarkMoving();
+            var moveSpeed = view.Data != null ? view.Data.MoveSpeed : 5f;
+            var waypoints = BuildWaypoints(bottle, route);
+            var entry = gridController.LevelData.BottleEntry;
+
+            for (var i = 1; i < waypoints.Count; i++)
+            {
+                // Path must stay clear while rolling; a filled hole ahead blocks movement.
+                var liveRoute = PathValidator.FindRouteToSlot(
+                    gridController.Level,
+                    entry,
+                    bottle.BottleTypeId,
+                    route.TargetSlotId);
+
+                if (!liveRoute.IsValid)
+                {
+                    bottle.MarkStopped(gridController.WorldToGrid(view.transform.position));
+                    yield break;
+                }
+                if(i==waypoints.Count-1)
+                {
+                    //jump to the target slot
+                    yield return JumpTo(view, waypoints[i - 1], waypoints[i], 10);
+                }else
+                {
+                    yield return MoveTo(view, waypoints[i - 1], waypoints[i], moveSpeed);
+                }
+                
+            }
+
+            // Occupy the hole only when the path from the entry is still clear.
+            if (!gridController.Level.TryFillHolderSlotWithClearPath(
+                    route.TargetSlotId,
+                    entry,
+                    bottle.BottleTypeId))
+            {
+                bottle.MarkStopped(gridController.WorldToGrid(view.transform.position));
+                yield break;
+            }
+
+            bottle.MarkCollected(route.TargetCell);
+            gridController.TryAttachBottleToSlot(view, route.TargetSlotId);
+
+            PublishUnblockedHoles();//update the unblocked holes
+            EventBus.Publish(new BottleHolderSlotsChangedEvent(gridController.Level.BottleHolderSlots));
+        }
+
+        private List<Vector3> BuildWaypoints(BottleModel bottle, BottleRoute route)
+        { 
+            var waypoints = new List<Vector3>
+            {
+                gridController.GetBottleQueueWorldPosition(0, TravelHeight)
+            };
+
+            var path = route.Path;
+            for (var i = 0; i < path.Count; i++)
+            {
+                var isLast = i == path.Count - 1;
+
+                if (isLast
+                    && gridController.Level.TryGetHolderSlot(route.TargetSlotId, out var slot)
+                    && gridController.TryGetHoleWorldPosition(slot, -1f, out var holePos))
+                {
+                    waypoints.Add(holePos);
+                }
+                else
+                {
+                    var world = gridController.GridToWorld(path[i]);
+                    world.y = TravelHeight;
+                    waypoints.Add(world);
+                }
+            }
+
+            return waypoints;
+        }
+
+        private BottleModel GetNextActiveBottle()
+        {
+            var bottles = gridController.Level.Bottles;
+            for (var i = 0; i < bottles.Count; i++)
+            {
+                if (!bottles[i].IsCollected && !bottles[i].IsMoving)
+                    return bottles[i];
+            }
+
+            return null;
+        }
+
+        /// <summary>Shifts waiting bottles forward so the queue visibly advances.</summary>
+        private void RepositionQueue()
+        {
+            var bottles = gridController.Level.Bottles;
+            var order = 0;
+
+            for (var i = 0; i < bottles.Count; i++)
+            {
+                var bottle = bottles[i];
+                if (bottle.IsCollected || bottle.IsMoving)
+                    continue;
+
+                if (TryGetView(bottle, out var view))
+                {
+                    Vector3 targetPosition = gridController.GetBottleQueueWorldPosition(order, TravelHeight);
+                    
+                    // Smoothly slide to the new queue position
+                    view.transform.DOMove(targetPosition, 0.3f).SetEase(Ease.OutQuad);
+                }
+
+                order++;
+            }
+        }
+
+        private bool TryGetView(BottleModel bottle, out BottleView view)
+        {
+            if (_bottleViews.TryGetValue(bottle.Id, out view) && view != null)
+                return true;
+
+            CacheBottleViews();
+            return _bottleViews.TryGetValue(bottle.Id, out view) && view != null;
+        }
+
+        private static IEnumerator MoveTo(BottleView view, Vector3 from, Vector3 to, float speed)
+        {
+            var distance = Vector3.Distance(from, to);
+            if (distance <= 0.01f)
+            {
+                view.SetWorldPosition(to);
+                yield break;
+            }
+
+            var duration = distance / Mathf.Max(speed, 0.01f);
+            var elapsed = 0f;
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                var t = Mathf.Clamp01(elapsed / duration);
+                view.SetWorldPosition(Vector3.Lerp(from, to, t));
+                yield return null;
+            }
+
+            view.SetWorldPosition(to);
+        }
+        private static IEnumerator JumpTo(BottleView view,Vector3 from,Vector3 to, float speed)
+        {
+            const float jumpHeight = 6f;
+            var distance = Vector3.Distance(view.transform.position, to);
+            if (distance <= 0.01f)
+            {
+                view.SetWorldPosition(to);
+                yield break;
+            }
+            var duration = distance / Mathf.Max(speed, 0.01f);
+            var elapsed = 0f;
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+                var t = Mathf.Clamp01(elapsed / duration);
+                Vector3 currentPos=Vector3.Lerp(from, to, t);
+               // float heightOffset = Mathf.Sin(t * Mathf.PI) * jumpHeight;
+                float heightOffset = view.Data.MoveCurve.Evaluate(t) * jumpHeight;
+                currentPos.y += heightOffset;
+                view.SetWorldPosition(currentPos);
+                yield return null;
+            }
+
+            view.SetWorldPosition(to);
+        }
+    }
+}

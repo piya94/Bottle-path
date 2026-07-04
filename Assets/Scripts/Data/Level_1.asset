@@ -1,0 +1,39 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8fa9f583e5fba7c4194c8730578a2280, type: 3}
+  m_Name: Level_1
+  m_EditorClassIdentifier: 
+  width: 3
+  height: 6
+  initialCells: []
+  bottleSpawns: []
+  bottleRow:
+    startX: 0
+    startY: 0
+    axis: 1
+    count: 8
+    bottleData: {fileID: 11400000, guid: 10fdf7adad7b6194dbb927c5fe274b0c, type: 2}
+    queueBottles: []
+  bottleEntry:
+    x: 0
+    y: 0
+    enterFromDirection: 3
+  holders: []
+  availablePlaceablePieces:
+  - pieceData: {fileID: 11400000, guid: 127dcd7d927dd1b4daf3fb2bbdaf1a6f, type: 2}
+    x: 0
+    y: 3
+    rotationSteps: 0
+  - pieceData: {fileID: 11400000, guid: 127dcd7d927dd1b4daf3fb2bbdaf1a6f, type: 2}
+    x: 0
+    y: 4
+    rotationSteps: 0
