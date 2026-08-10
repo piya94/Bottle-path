@@ -175,8 +175,59 @@ Debug.Log("Unblocked IDs: " + unblockedIds.Count);
             bottle.MarkMoving();
             var moveSpeed = view.Data != null ? view.Data.MoveSpeed : 5f;
             var waypoints = BuildWaypoints(bottle, route);
+
+            if (waypoints.Count < 2)
+                    yield break;
+
+            // Make sure bottle starts at queue position.
+            view.SetWorldPosition(waypoints[0]);
+
+            // IMPORTANT:
+            
             var entry = gridController.LevelData.BottleEntry;
 
+// Move through the COMPLETE path in one continuous animation.
+if (waypoints.Count > 2)
+            yield return MoveAlongEntirePath(view,waypoints,moveSpeed);
+Vector3 from;
+
+            if (waypoints.Count > 2)
+            {
+                from =
+                    waypoints[
+                        waypoints.Count - 2];
+            }
+            else
+            {
+                from =
+                    waypoints[0];
+            }
+
+            Vector3 target =
+                waypoints[
+                    waypoints.Count - 1];
+
+            // Make sure the final jump starts from
+            // the actual current position.
+            from =
+                view.transform.position;
+
+            // Final movement into the holder.
+            yield return JumpTo(view,from,target,moveSpeed);
+                
+                
+            var liveRoute = PathValidator.FindRouteToSlot(
+                            gridController.Level,
+                            entry,
+                            bottle.BottleTypeId,
+                            route.TargetSlotId);
+
+            if (!liveRoute.IsValid)
+                {
+                    bottle.MarkStopped(gridController.WorldToGrid(view.transform.position));
+                    yield break;
+                }
+/*
             for (var i = 1; i < waypoints.Count; i++)
             {
                 // Path must stay clear while rolling; a filled hole ahead blocks movement.
@@ -202,6 +253,7 @@ Debug.Log("Unblocked IDs: " + unblockedIds.Count);
                 }
                 
             }
+            */
 
             // Occupy the hole only when the path from the entry is still clear.
             if (!gridController.Level.TryFillHolderSlotWithClearPath(
@@ -221,6 +273,99 @@ Debug.Log("Unblocked IDs: " + unblockedIds.Count);
 
             PublishUnblockedHoles();//update the unblocked holes
             EventBus.Publish(new BottleHolderSlotsChangedEvent(gridController.Level.BottleHolderSlots));
+        }
+
+        private IEnumerator MoveAlongEntirePath(BottleView view,List<Vector3> waypoints,float speed)
+        {
+            // -----------------------------------------
+            // Calculate total path length
+            // -----------------------------------------
+            int finalIndex = waypoints.Count - 1;
+
+                if (finalIndex <= 1)
+                    yield break;
+            float totalDistance = 0f;
+
+            for (int i = 1; i < finalIndex; i++)
+            {
+                totalDistance += Vector3.Distance(
+                    waypoints[i - 1],
+                    waypoints[i]);
+            }
+
+            if (totalDistance <= 0.001f)
+            {
+                view.SetWorldPosition(
+                    waypoints[finalIndex-1]);
+
+                yield break;
+            }
+
+            // Total animation duration.
+            float duration =
+                totalDistance /
+                Mathf.Max(speed, 0.01f);
+
+            float elapsed = 0f;
+
+            // -----------------------------------------
+            // Move continuously through the ENTIRE path
+            // -----------------------------------------
+
+            while (elapsed < duration)
+            {
+                elapsed += Time.deltaTime;
+
+                float t =
+                    Mathf.Clamp01(
+                        elapsed / duration);
+
+                // Smooth acceleration/deceleration.
+                float distanceAlongPath =
+                    SmoothStep(t) * totalDistance;
+
+                Vector3 position =
+                    GetPositionAlongPath(
+                        waypoints,
+                        distanceAlongPath);
+
+                view.SetWorldPosition(position);
+
+                yield return null;
+            }
+
+            // Make sure we finish exactly at target.
+            view.SetWorldPosition(
+                waypoints[finalIndex-1]);
+        }
+
+        private Vector3 GetPositionAlongPath(List<Vector3> waypoints,float distance)
+        {
+            float remainingDistance = distance;
+
+            for (int i = 1; i < waypoints.Count; i++)
+            {
+                Vector3 from = waypoints[i - 1];
+
+                Vector3 to = waypoints[i];
+
+                float segmentDistance = Vector3.Distance(from,to);
+
+                if (remainingDistance <= segmentDistance)
+                {
+                    float segmentT = remainingDistance / Mathf.Max(segmentDistance,0.0001f);
+
+                    return Vector3.Lerp(from,to,segmentT);
+                }
+
+                remainingDistance -=segmentDistance;
+            }
+
+            return waypoints[waypoints.Count - 1];
+        }
+        private float SmoothStep(float t)
+        {
+            return t * t * (3f - 2f * t);
         }
 
         private List<Vector3> BuildWaypoints(BottleModel bottle, BottleRoute route)
@@ -338,7 +483,7 @@ Debug.Log("Unblocked IDs: " + unblockedIds.Count);
                 var t = Mathf.Clamp01(elapsed / duration);
                 float horizontalT = t * (2f - t); // Ease-Out Quad
                 Vector3 currentPos=Vector3.Lerp(from, to, horizontalT);
-                float heightOffset = view.Data.MoveCurve.Evaluate(t) * jumpHeight;
+                float heightOffset = Mathf.Sin(t * Mathf.PI) * jumpHeight;
                 currentPos.y += heightOffset;
                 view.SetWorldPosition(currentPos);
                 yield return null;

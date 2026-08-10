@@ -357,7 +357,7 @@ namespace BottlePath.Controller
                     if (dx > edgeEps) edges.Add(Direction.East);
                     if (dz > edgeEps) edges.Add(Direction.North);
                     if (dz < -edgeEps) edges.Add(Direction.South);
-
+                    
                     Level.SetHoleGeometry(piece.Id, holeIndex, owningCell, edges.ToArray());
                 }
             }
