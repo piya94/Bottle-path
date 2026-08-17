@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8fa9f583e5fba7c4194c8730578a2280, type: 3}
   m_Name: Level_2
   m_EditorClassIdentifier: 
-  width: 5
+  width: 4
   height: 5
   initialCells: []
   bottleSpawns: []
@@ -34,6 +34,6 @@ MonoBehaviour:
     y: 4
     rotationSteps: 0
   - pieceData: {fileID: 11400000, guid: 25da1389801346c4f9101f8d3d7f276a, type: 2}
-    x: 4
+    x: 3
     y: 4
     rotationSteps: 0

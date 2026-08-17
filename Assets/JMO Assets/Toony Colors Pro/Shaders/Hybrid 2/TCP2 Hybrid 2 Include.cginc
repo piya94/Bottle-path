@@ -1099,7 +1099,9 @@ half4 Fragment (
 				}
 
 				// Data with dummy struct used in Forward+ macro (LIGHT_LOOP_BEGIN)
-				float2 normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.pos);
+				#if !defined(_SCREEN_SPACE_OCCLUSION)
+					float2 normalizedScreenSpaceUV = GetNormalizedScreenSpaceUV(input.pos);
+				#endif
 				InputDataForwardPlusDummy inputData;
 				inputData.normalizedScreenSpaceUV = normalizedScreenSpaceUV;
 				inputData.positionWS = positionWS;

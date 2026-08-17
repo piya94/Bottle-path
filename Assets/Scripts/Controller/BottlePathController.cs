@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using BottlePath.Data;
 using BottlePath.Events;
 using BottlePath.Model;
 using BottlePath.View;
@@ -25,6 +26,9 @@ namespace BottlePath.Controller
         [SerializeField] private float delayBetweenBottles = 0.4f;
 
         private readonly Dictionary<int, BottleView> _bottleViews = new Dictionary<int, BottleView>();
+
+        // Tracks slots reserved by in-flight bottles without touching LevelModel state prematurely!
+        private readonly HashSet<int> _reservedSlotIds = new HashSet<int>();
         private Coroutine _moveRoutine;
 
         private float TravelHeight =>
@@ -94,16 +98,29 @@ namespace BottlePath.Controller
         {
             if (gridController?.Level == null || gridController.LevelData == null)
                 return;
-
+            var activeBottle = GetNextActiveBottle();
+            if (activeBottle == null)
+            {
+                // No bottles left to highlight holes for
+                EventBus.Publish(new UnblockedHolesChangedEvent(new List<int>()));
+                return;
+            }
             // Call the color-agnostic route calculator we designed in the previous step[cite: 4]
             var clearRoutes = PathValidator.FindAllClearRoutes(gridController.Level, gridController.LevelData.BottleEntry);
             
             List<int> unblockedIds = new List<int>();
             foreach (var route in clearRoutes)
             {
-                unblockedIds.Add(route.TargetSlotId);
+                // Check slot color matches active bottle
+                if (gridController.Level.TryGetHolderSlot(route.TargetSlotId, out var slot) &&
+                    gridController.Level.TryGetPiece(slot.PieceId, out var piece) &&
+                    piece.ColorId == activeBottle.BottleTypeId)
+                {
+                    // KEEP THE HIGHLIGHT VISIBLE even if a bottle is currently traveling towards it!
+                    unblockedIds.Add(route.TargetSlotId);
+                }
             }
-Debug.Log("Unblocked IDs: " + unblockedIds.Count);
+
             // Broadcast the calculated list to the rendering layer safely
             EventBus.Publish(new UnblockedHolesChangedEvent(unblockedIds));
         }
@@ -150,7 +167,8 @@ Debug.Log("Unblocked IDs: " + unblockedIds.Count);
                 gridController.RefreshHoleGeometry();
                 PublishUnblockedHoles();
                 var entry = gridController.LevelData.BottleEntry;
-                var route = PathValidator.FindRoute(gridController.Level, entry, bottle.BottleTypeId);
+                //var route = PathValidator.FindRoute(gridController.Level, entry, bottle.BottleTypeId);
+                var route = FindUnreservedRoute(bottle, entry);
 
                 EventBus.Publish(new PathValidationChangedEvent(
                     new PathValidationResult(route.IsValid, route.Path)));
@@ -159,14 +177,43 @@ Debug.Log("Unblocked IDs: " + unblockedIds.Count);
                 if (!route.IsValid)
                     break;
 
-                yield return MoveBottleAlongRoute(bottle, route);
+                _reservedSlotIds.Add(route.TargetSlotId);
+                StartCoroutine(MoveBottleAlongRoute(bottle, route));
+               // yield return MoveBottleAlongRoute(bottle, route);
                 RepositionQueue();
                 yield return new WaitForSeconds(delayBetweenBottles);
             }
 
             _moveRoutine = null;
         }
+/// <summary>Finds a route to a slot that hasn't been targeted by an in-flight bottle.</summary>
+        private BottleRoute FindUnreservedRoute(BottleModel bottle, BottleEntryData entry)
+        {
+            // First check standard shortest route
+            var primaryRoute = PathValidator.FindRoute(gridController.Level, entry, bottle.BottleTypeId);
+            if (primaryRoute.IsValid && !_reservedSlotIds.Contains(primaryRoute.TargetSlotId))
+            {
+                return primaryRoute;
+            }
 
+            // If primary target slot is already targeted by an in-flight bottle, find alternative clear slot
+            var allRoutes = PathValidator.FindAllClearRoutes(gridController.Level, entry);
+            foreach (var route in allRoutes)
+            {
+                if (_reservedSlotIds.Contains(route.TargetSlotId))
+                    continue;
+
+                // Verify matching color
+                if (gridController.Level.TryGetHolderSlot(route.TargetSlotId, out var slot) &&
+                    gridController.Level.TryGetPiece(slot.PieceId, out var piece) &&
+                    piece.ColorId == bottle.BottleTypeId)
+                {
+                    return route;
+                }
+            }
+
+            return BottleRoute.Invalid;
+        }
         private IEnumerator MoveBottleAlongRoute(BottleModel bottle, BottleRoute route)
         {
             if (!TryGetView(bottle, out var view))
@@ -179,43 +226,9 @@ Debug.Log("Unblocked IDs: " + unblockedIds.Count);
             if (waypoints.Count < 2)
                     yield break;
 
-            // Make sure bottle starts at queue position.
-            view.SetWorldPosition(waypoints[0]);
-
-            // IMPORTANT:
-            
+                        
             var entry = gridController.LevelData.BottleEntry;
-
-// Move through the COMPLETE path in one continuous animation.
-if (waypoints.Count > 2)
-            yield return MoveAlongEntirePath(view,waypoints,moveSpeed);
-Vector3 from;
-
-            if (waypoints.Count > 2)
-            {
-                from =
-                    waypoints[
-                        waypoints.Count - 2];
-            }
-            else
-            {
-                from =
-                    waypoints[0];
-            }
-
-            Vector3 target =
-                waypoints[
-                    waypoints.Count - 1];
-
-            // Make sure the final jump starts from
-            // the actual current position.
-            from =
-                view.transform.position;
-
-            // Final movement into the holder.
-            yield return JumpTo(view,from,target,moveSpeed);
-                
-                
+/*
             var liveRoute = PathValidator.FindRouteToSlot(
                             gridController.Level,
                             entry,
@@ -223,10 +236,29 @@ Vector3 from;
                             route.TargetSlotId);
 
             if (!liveRoute.IsValid)
-                {
-                    bottle.MarkStopped(gridController.WorldToGrid(view.transform.position));
-                    yield break;
-                }
+            {
+                bottle.MarkStopped(gridController.WorldToGrid(view.transform.position));
+                yield break;
+            }
+*/
+            // Make sure bottle starts at queue position.
+            view.SetWorldPosition(waypoints[0]);
+
+            // Move through the COMPLETE path in one continuous animation.
+            if (waypoints.Count > 2)
+            {
+                yield return MoveAlongEntirePath(view, waypoints, moveSpeed);
+            }
+            // JUMP INTO THE TARGET HOLE FROM THE LAST GRID WAYPOINT
+            Vector3 from = view.transform.position;
+            Vector3 target = waypoints[waypoints.Count - 1];
+
+
+            // Final movement into the holder.
+            yield return JumpTo(view,from,target,moveSpeed);                
+            //  BOTTLE HAS LANDED: Now remove slot from reservation & fill model
+            _reservedSlotIds.Remove(route.TargetSlotId);
+           
 /*
             for (var i = 1; i < waypoints.Count; i++)
             {
@@ -517,12 +549,7 @@ Vector3 from;
                         });
                 });
 
-            // Subtle Micro Camera Shake for weight
-            if (Camera.main != null)
-            {
-                Camera.main.transform.DOComplete();
-                Camera.main.transform.DOShakePosition(0.12f, 0.05f, 25, 90f, false, true);
-            }
+          
         }
     }
     

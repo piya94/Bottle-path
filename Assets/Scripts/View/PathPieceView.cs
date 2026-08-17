@@ -178,6 +178,8 @@ namespace BottlePath.View
                 return;
 
             bottle.SettleOnPiece(holeContainer, hole);
+            hole.GetChild(0).gameObject.SetActive(true);
+            hole.GetChild(0).GetComponent<ParticleSystem>().Play();
         }
 
         public void SetPreviewState(bool isValid)

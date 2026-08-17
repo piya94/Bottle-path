@@ -12,7 +12,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 8fa9f583e5fba7c4194c8730578a2280, type: 3}
   m_Name: LevelDataSO
   m_EditorClassIdentifier: 
-  width: 5
+  width: 4
   height: 5
   initialCells: []
   bottleSpawns: []
@@ -40,13 +40,13 @@ MonoBehaviour:
     - bottleData: {fileID: 11400000, guid: 10fdf7adad7b6194dbb927c5fe274b0c, type: 2}
     - bottleData: {fileID: 11400000, guid: 3360519a638ddc7488a3e05516416f7d, type: 2}
   bottleEntry:
-    x: 4
+    x: 3
     y: 0
     enterFromDirection: 1
   holders: []
   availablePlaceablePieces:
   - pieceData: {fileID: 11400000, guid: c2e3f4a5b6d7488990a1b2c3d4e5f612, type: 2}
-    x: 3
+    x: 2
     y: 4
     rotationSteps: 0
   - pieceData: {fileID: 11400000, guid: 25da1389801346c4f9101f8d3d7f276a, type: 2}
